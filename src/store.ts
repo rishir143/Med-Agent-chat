@@ -29,13 +29,14 @@ type ComplaintState = {
 
 export type ComplaintPayload = BackendComplaint
 
+// Empty state used on first load and after the user presses Reset.
 const initialState: ComplaintState = { complaintId: '', details: {}, risk: {} }
 
 const complaintSlice = createSlice({
   name: 'complaint',
   initialState,
   reducers: {
-    // Use this action with the JSON returned from the complaint-intake API.
+    // Converts the backend's snake_case response into the UI's short field keys.
     hydrateComplaint: (_state, action: PayloadAction<BackendComplaint>): ComplaintState => {
       const { complaint_details: details, risk_assessment: risk } = action.payload
       return {
@@ -61,9 +62,11 @@ const complaintSlice = createSlice({
         },
       }
     },
+    // Handles any normal complaint field edit without making a backend request.
     updateComplaintField: (state, action: PayloadAction<{ key: string; value: string }>) => {
       state.details[action.payload.key] = action.payload.value
     },
+    // Keeps severity in both the form and risk assessment in sync.
     updateRiskField: (state, action: PayloadAction<{ key: string; value: string }>) => {
       state.risk[action.payload.key] = action.payload.value
       if (action.payload.key === 'severity') state.details.severity = action.payload.value
@@ -79,7 +82,7 @@ export type AppDispatch = typeof store.dispatch
 export const useAppDispatch = () => useDispatch<AppDispatch>()
 export const useAppSelector: TypedUseSelectorHook<RootState> = useSelector
 
-/** Converts the editable Redux state back to the API's contract for POST requests. */
+/** Converts editable UI state back into the exact backend JSON contract for the POST body. */
 export function toBackendPayload(complaint: ComplaintState): ComplaintPayload {
   return {
     complaint_id: complaint.complaintId,
@@ -100,20 +103,4 @@ export function toBackendPayload(complaint: ComplaintState): ComplaintPayload {
       risk_rationale: complaint.risk.rationale || '',
     },
   }
-}
-
-// Development fixture mirroring the current backend response contract.
-export const sampleBackendComplaint: BackendComplaint = {
-  complaint_id: 'CMP-2026-00892',
-  complaint_details: {
-    complaint_source: 'Apollo Pharmacy', product_name: 'Amoxicillin Capsules', product_strength_grade: '500 mg',
-    batch_lot_number: 'BMX24602', affected_quantity: '48 capsules',
-    defect_description: 'Several capsules were discolored and showed dark spots after opening the blister pack.',
-    manufacturing_date: '2024-03-15', expiry_date: '2026-03-14',
-  },
-  risk_assessment: {
-    severity_level: 'Major', recommended_route: 'Route to QA Investigation',
-    action_plan: 'Quarantine the affected stock, initiate retention-sample testing, and arrange a customer replacement.',
-    risk_rationale: 'Capsule discoloration may indicate degradation or storage-related contamination and requires batch-level investigation.',
-  },
 }

@@ -1,42 +1,23 @@
 import type { BackendComplaint, ComplaintPayload } from '../store'
 
+// Read the backend origin from .env. Empty means use the same origin as the frontend.
 const apiBaseUrl = import.meta.env.VITE_API_BASE_URL ?? ''
 
-async function post<T>(path: string, body: unknown): Promise<T> {
-  const response = await fetch(`${apiBaseUrl}${path}`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-  })
-  if (!response.ok) throw new Error((await response.text()) || `Request failed (${response.status})`)
-  return response.json() as Promise<T>
-}
-
-export type AiChatResponse = {
-  reply?: string
-  message?: string
-  // If the AI extracted/revised fields, return either of these fields using the backend payload contract.
+export type AiQueryResponse = {
+  reply: string
   complaint?: BackendComplaint
-  data?: BackendComplaint
 }
 
-/** POSTs a chat prompt and the current editable complaint context to the AI backend. */
-export function sendAiMessage(message: string, complaint: ComplaintPayload) {
-  return post<AiChatResponse>('/api/ai/chat', { message, complaint })
-}
+// The only backend request used by the frontend.
+// FormData allows JSON text and an optional binary file in one POST request.
+export async function sendAiQuery(message: string, file: File | null, complaint: ComplaintPayload): Promise<AiQueryResponse> {
+  const formData = new FormData()
+  formData.append('message', message) // User's current chat prompt.
+  formData.append('complaint', JSON.stringify(complaint)) // Latest editable Redux complaint data.
+  if (file) formData.append('file', file)
 
-/** POSTs the normalized complaint and risk assessment to persist/commit it. */
-export function saveComplaint(complaint: ComplaintPayload) {
-  return post<BackendComplaint>('/api/complaints', complaint)
-}
-
-export type ExtractionResponse = BackendComplaint | { complaint?: BackendComplaint; data?: BackendComplaint }
-
-/** Uploads a complaint document for extraction. The server should return the backend complaint JSON. */
-export async function extractComplaint(file: File): Promise<ExtractionResponse> {
-  const body = new FormData()
-  body.append('file', file)
-  const response = await fetch(`${apiBaseUrl}/api/ai/extract`, { method: 'POST', body })
-  if (!response.ok) throw new Error((await response.text()) || `Extraction failed (${response.status})`)
-  return response.json() as Promise<ExtractionResponse>
+  const response = await fetch(`${apiBaseUrl}/api/ai/query`, { method: 'POST', body: formData })
+  // Surface non-2xx backend responses in the AI chat instead of silently failing.
+  if (!response.ok) throw new Error(`Request failed (${response.status})`)
+  return response.json()
 }
